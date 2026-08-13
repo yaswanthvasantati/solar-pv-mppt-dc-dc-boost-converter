@@ -1,1 +1,71 @@
+function D = MPPT_PandO(Vpv, Ipv, step)
+%#codegen
+% P&O MPPT for a PV-fed boost converter
+% Inputs:
+%   Vpv  - PV voltage
+%   Ipv  - PV current
+%   step - duty-cycle perturbation
+% Output:
+%   D    - duty cycle
 
+persistent Vprevious Pprevious Dprevious
+
+% Initial values
+if isempty(Vprevious)
+    Vprevious = Vpv;
+    Pprevious = Vpv * Ipv;
+    Dprevious = 0.50;
+end
+
+% Duty-cycle limits
+Dmin = 0.05;
+Dmax = 0.90;
+
+% Protection against invalid input
+if Vpv <= 0 || Ipv < 0
+    D = Dprevious;
+    return;
+end
+
+% Present PV power
+Ppv = Vpv * Ipv;
+
+% Changes between two sampling instants
+dV = Vpv - Vprevious;
+dP = Ppv - Pprevious;
+
+% Small tolerance to avoid unnecessary switching
+voltage_tolerance = 1e-6;
+power_tolerance = 1e-6;
+
+if abs(dP) <= power_tolerance || abs(dV) <= voltage_tolerance
+    D = Dprevious;
+
+elseif dP > 0
+    % Power increased: continue perturbation
+    if dV > 0
+        D = Dprevious - step;
+    else
+        D = Dprevious + step;
+    end
+
+else
+    % Power decreased: reverse perturbation
+    if dV > 0
+        D = Dprevious + step;
+    else
+        D = Dprevious - step;
+    end
+end
+
+% Saturate duty cycle
+if D > Dmax
+    D = Dmax;
+elseif D < Dmin
+    D = Dmin;
+end
+
+% Update stored values
+Vprevious = Vpv;
+Pprevious = Ppv;
+Dprevious = D;
